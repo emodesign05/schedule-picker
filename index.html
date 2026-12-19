@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>空き時間ピッカー</title>
+<style>
+:root{
+  --bg:#f5f6f8;
+  --surface:#ffffff;
+  --line:#e7e9ee;
+  --line-strong:#d6dae1;
+  --text:#1c2230;
+  --muted:#6b7381;
+  --accent:#2f6bff;
+  --accent-weak:#e9f0ff;
+  --sel:#2f6bff;
+  --sel-soft:#a9c1ff;
+  --sun:#e5484d;
+  --sat:#2f6bff;
+  --today-col:#fbfaf2;
+  --disabled:#eef0f3;
+  --radius:16px;
+  --shadow:0 1px 2px rgba(16,24,40,.04),0 6px 20px rgba(16,24,40,.06);
+  --cell-h:38px;
+  --time-w:52px;
+  --col-min:72px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0f1115;
+    --surface:#171a21;
+    --line:#262b35;
+    --line-strong:#323846;
+    --text:#e8ebf1;
+    --muted:#8d95a5;
+    --accent:#5b8cff;
+    --accent-weak:#1d2740;
+    --sel:#4f82ff;
+    --sel-soft:#2f4a8a;
+    --sun:#ff6b70;
+    --sat:#6f9bff;
+    --today-col:#1b1e25;
+    --disabled:#1c2028;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,-apple-system,"Segoe UI",sans-serif;
+  background:var(--bg);color:var(--text);
+  -webkit-font-smoothing:antialiased;line-height:1.5;
+}
+button{font:inherit;color:inherit}
+
+/* ---------- Header ---------- */
+.top{max-width:1280px;margin:0 auto;padding:28px 16px 10px}
+.top h1{font-size:20px;margin:0;letter-spacing:.04em;font-weight:700}
+.top p{margin:4px 0 0;color:var(--muted);font-size:13px}
+
+/* ---------- Layout ---------- */
+.layout{
+  max-width:1280px;margin:0 auto;padding:8px 16px 40px;
+  display:grid;gap:16px;grid-template-columns:minmax(0,1fr) 360px;align-items:start;
+}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.cal-card{padding:14px;min-width:0}
+.out-card{padding:18px;position:sticky;top:16px}
+
+/* ---------- Toolbar ---------- */
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.range-label{font-weight:700;font-size:14px;margin-left:6px;white-space:nowrap}
+.btn{
+  border:1px solid var(--line-strong);background:var(--surface);border-radius:10px;
+  padding:8px 14px;font-size:14px;cursor:pointer;transition:background .15s,border-color .15s,transform .1s;
+}
+.btn:hover{background:var(--bg)}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.btn.primary:hover{filter:brightness(1.06);background:var(--accent)}
+.btn.small{padding:6px 12px;font-size:13px}
+.icon-btn{
+  width:36px;height:36px;border-radius:10px;border:1px solid var(--line-strong);background:var(--surface);
+  cursor:pointer;display:grid;place-items:center;padding:0;
+}
+.icon-btn svg{width:16px;height:16px}
+.icon-btn:hover{background:var(--bg)}
+.icon-btn:disabled{opacity:.35;cursor:default;background:var(--surface)}
+
+.seg{display:inline-flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
+.seg.wrap{display:flex;flex-wrap:wrap}
+.seg button{
+  border:0;background:transparent;padding:6px 12px;border-radius:7px;font-size:13px;cursor:pointer;
+  color:var(--muted);white-space:nowrap;transition:background .15s,color .15s;
+}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--text);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+/* ---------- Settings ---------- */
+.settings{margin:0 0 10px;font-size:13px}
+.settings summary{cursor:pointer;color:var(--muted);user-select:none;padding:4px 0;width:max-content}
+.settings-body{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:10px 0 4px}
+.settings-body label{display:flex;align-items:center;gap:6px;color:var(--muted)}
+select,input[type="text"]{
+  font:inherit;font-size:14px;color:var(--text);background:var(--surface);
+  border:1px solid var(--line-strong);border-radius:8px;padding:6px 8px;
+}
+input[type="text"]{width:100%;padding:9px 10px}
+select:focus,input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* ---------- Grid ---------- */
+.grid-shell{position:relative}
+.grid-wrap{
+  overflow:auto;border:1px solid var(--line);border-radius:12px;
+  max-height:min(68vh,680px);overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent;
+}
+/* Macでも常にスクロールバーを表示 */
+.grid-wrap::-webkit-scrollbar{height:10px;width:10px}
+.grid-wrap::-webkit-scrollbar-track{background:transparent}
+.grid-wrap::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:999px;border:2px solid var(--surface)}
+.grid-wrap::-webkit-scrollbar-thumb:hover{background:var(--muted)}
+.grid-wrap::-webkit-scrollbar-corner{background:transparent}
+
+/* 横スクロールの続きがあることを示すフェード */
+.grid-shell::before,.grid-shell::after{
+  content:"";position:absolute;top:1px;bottom:12px;width:36px;z-index:5;pointer-events:none;
+  opacity:0;transition:opacity .2s;
+}
+.grid-shell::before{left:calc(var(--time-w) + 1px);background:linear-gradient(90deg,var(--surface),transparent)}
+.grid-shell::after{right:1px;border-radius:0 12px 12px 0;background:linear-gradient(270deg,var(--surface),transparent)}
+.grid-shell.can-left::before,.grid-shell.can-right::after{opacity:1}
+
+.scroll-btn{
+  position:absolute;top:50%;z-index:6;width:38px;height:38px;margin-top:-19px;padding:0;
+  border-radius:50%;border:1px solid var(--line-strong);background:var(--surface);
+  box-shadow:0 4px 14px rgba(16,24,40,.14);cursor:pointer;display:grid;place-items:center;
+  opacity:0;pointer-events:none;transition:opacity .2s,transform .1s;
+}
+.scroll-btn svg{width:16px;height:16px}
+.scroll-btn:active{transform:scale(.94)}
+.scroll-btn.left{left:calc(var(--time-w) + 8px)}
+.scroll-btn.right{right:8px}
+.grid-shell.can-left .scroll-btn.left,.grid-shell.can-right .scroll-btn.right{opacity:1;pointer-events:auto}
+.grid{
+  display:grid;
+  grid-template-columns:var(--time-w) repeat(var(--cols),minmax(var(--col-min),1fr));
+  width:max-content;min-width:100%;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+}
+.corner{position:sticky;top:0;left:0;z-index:4;background:var(--surface);border-bottom:1px solid var(--line-strong)}
+.day-head{
+  position:sticky;top:0;z-index:3;background:var(--surface);
+  border:0;border-left:1px solid var(--line);border-bottom:1px solid var(--line-strong);
+  padding:8px 2px 7px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:0;
+  transition:background .15s;
+}
+.day-head:hover{background:var(--bg)}
+.dh-w{font-size:11px;color:var(--muted)}
+.dh-d{font-size:15px;font-weight:700;letter-spacing:.02em;line-height:1.3}
+.day-head.sun .dh-w,.day-head.sun .dh-d{color:var(--sun)}
+.day-head.sat .dh-w,.day-head.sat .dh-d{color:var(--sat)}
+.day-head.today .dh-d{
+  background:var(--accent);color:#fff;border-radius:999px;padding:0 8px;
+}
+.day-head.all .dh-w::after{content:" ✓";color:var(--accent)}
+
+.time{
+  position:sticky;left:0;z-index:2;background:var(--surface);
+  font-size:11px;color:var(--muted);text-align:right;padding:3px 7px 0 0;
+  border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;
+}
+.time.half{color:transparent}
+.cell{
+  height:var(--cell-h);position:relative;cursor:pointer;
+  border-left:1px solid var(--line);border-bottom:1px solid var(--line);
+}
+.cell.half-row{border-bottom-style:dashed}
+.cell.today{background:var(--today-col)}
+.cell::after{
+  content:"";position:absolute;inset:2px 3px;border-radius:7px;background:transparent;
+  transition:background .1s;
+}
+@media (hover:hover){
+  .cell:not(.disabled):not(.sel):hover::after{background:var(--accent-weak)}
+}
+.cell.partial::after{background:var(--sel-soft)}
+.cell.sel::after{background:var(--sel)}
+.cell.sel.join-up::after{top:-1px;border-top-left-radius:0;border-top-right-radius:0}
+.cell.sel.join-down::after{bottom:-1px;border-bottom-left-radius:0;border-bottom-right-radius:0}
+.cell.sel:not(.join-up)::before{
+  content:attr(data-t);position:absolute;top:5px;left:7px;z-index:1;
+  font-size:10px;font-weight:700;color:#fff;letter-spacing:.02em;pointer-events:none;
+}
+.cell.disabled{
+  cursor:not-allowed;
+  background:repeating-linear-gradient(-45deg,var(--disabled) 0 5px,transparent 5px 10px);
+}
+.grid.dragging .cell{cursor:crosshair}
+
+.hint{font-size:12px;color:var(--muted);margin:10px 2px 0}
+.hint b{color:var(--text);font-weight:600}
+
+/* ---------- Output ---------- */
+.out-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.out-head h2{font-size:16px;margin:0}
+.badge{background:var(--accent-weak);color:var(--accent);font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px}
+.opt{margin-bottom:14px}
+.opt.time-opt{transition:opacity .2s}
+.date-only .opt.time-opt{opacity:.4;pointer-events:none}
+.opt .lbl{display:block;font-size:12px;color:var(--muted);font-weight:700;margin-bottom:6px;letter-spacing:.02em}
+.check{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:8px;cursor:pointer}
+.check input{width:16px;height:16px;accent-color:var(--accent)}
+.preview{
+  margin:0 0 14px;background:var(--bg);border:1px solid var(--line);border-radius:12px;
+  padding:14px 16px;min-height:132px;max-height:320px;overflow:auto;
+  font-family:inherit;font-size:14px;line-height:1.85;white-space:pre-wrap;word-break:break-word;
+  font-variant-numeric:tabular-nums;
+}
+.preview.empty{color:var(--muted);font-size:13px;display:grid;place-items:center;text-align:center}
+.actions{display:flex;gap:8px}
+.actions .primary{flex:1}
+
+/* ---------- Mobile bar / toast ---------- */
+.mobile-bar{
+  display:none;position:fixed;left:0;right:0;bottom:0;z-index:20;
+  padding:10px 16px calc(10px + env(safe-area-inset-bottom));
+  background:color-mix(in srgb,var(--surface) 86%,transparent);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  border-top:1px solid var(--line);align-items:center;gap:12px;
+}
+.mobile-bar .info{font-size:13px;color:var(--muted);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mobile-bar .info b{color:var(--text)}
+.toast{
+  position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);z-index:30;
+  background:var(--text);color:var(--surface);font-size:14px;font-weight:600;
+  padding:10px 18px;border-radius:999px;opacity:0;pointer-events:none;
+  transition:opacity .2s,transform .2s;box-shadow:0 8px 24px rgba(0,0,0,.18);
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- Responsive ---------- */
+@media (max-width:960px){
+  .layout{grid-template-columns:1fr;padding-bottom:110px}
+  .out-card{position:static}
+  .mobile-bar{display:flex}
+  .toast{bottom:90px}
+}
+@media (max-width:560px){
+  :root{--time-w:44px;--col-min:44px;--cell-h:40px}
+  .top{padding-top:20px}
+  .cal-card{padding:10px}
+  .range-label{width:100%;margin:4px 0 0}
+  .dh-d{font-size:13px}
+  .cell.sel:not(.join-up)::before{left:4px;font-size:9px}
+  .grid[data-days="14"]{--col-min:52px}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>空き時間ピッカー</h1>
+  <p>カレンダーから空いている時間を選ぶだけで、日程調整用のテキストを自動作成します。</p>
+</header>
+
+<main class="layout">
+  <section class="card cal-card" aria-label="カレンダー">
+    <div class="toolbar">
+      <div class="nav">
+        <button id="prevBtn" class="icon-btn" aria-label="前の期間">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg>
+        </button>
+        <button id="todayBtn" class="btn small">今日</button>
+        <button id="nextBtn" class="icon-btn" aria-label="次の期間">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3 5 5-5 5"/></svg>
+        </button>
+        <span id="rangeLabel" class="range-label"></span>
+      </div>
+      <div class="seg" id="daysSeg" role="group" aria-label="表示期間">
+        <button data-v="7">1週間</button>
+        <button data-v="14">2週間</button>
+      </div>
+    </div>
+
+    <details class="settings">
+      <summary>表示設定（時間帯・刻み）</summary>
+      <div class="settings-body">
+        <label>開始 <select id="startHour"></select></label>
+        <label>終了 <select id="endHour"></select></label>
+        <div class="seg" id="stepSeg" role="group" aria-label="時間の刻み">
+          <button data-v="60">1時間</button>
+          <button data-v="30">30分</button>
+        </div>
+      </div>
+    </details>
+
+    <div class="grid-shell" id="gridShell">
+      <div class="grid-wrap" id="gridWrap">
+        <div class="grid" id="grid" role="grid"></div>
+      </div>
+      <button type="button" class="scroll-btn left" id="scrollLeftBtn" aria-label="左へスクロール">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg>
+      </button>
+      <button type="button" class="scroll-btn right" id="scrollRightBtn" aria-label="右へスクロール">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3 5 5-5 5"/></svg>
+      </button>
+    </div>
+
+    <p class="hint">
+      <b>PC</b>：クリック／ドラッグで範囲選択　
+      <b>スマホ</b>：タップで選択・<b>長押ししてなぞる</b>と範囲選択　
+      <b>日付</b>をタップでその日をまとめて切替
+    </p>
+  </section>
+
+  <aside class="card out-card" aria-label="出力">
+    <div class="out-head">
+      <h2>出力テキスト</h2>
+      <span id="countBadge" class="badge">0枠</span>
+    </div>
+
+    <div class="opt">
+      <span class="lbl">出力内容</span>
+      <div class="seg" id="contentSeg" role="group" aria-label="出力内容">
+        <button data-v="datetime">日付＋時間</button>
+        <button data-v="date">日付のみ</button>
+      </div>
+    </div>
+    <div class="opt">
+      <span class="lbl">日付の形式</span>
+      <div class="seg wrap" id="fmtSeg" role="group" aria-label="日付の形式"></div>
+    </div>
+    <div class="opt time-opt">
+      <span class="lbl">時間の区切り</span>
+      <div class="seg" id="sepSeg" role="group" aria-label="時間の区切り">
+        <button data-v=" - ">12:00 - 16:00</button>
+        <button data-v="〜">12:00〜16:00</button>
+      </div>
+    </div>
+    <div class="opt time-opt">
+      <span class="lbl">同じ日に複数の枠があるとき</span>
+      <div class="seg" id="multiSeg" role="group" aria-label="複数枠の表示">
+        <button data-v="lines">行を分ける</button>
+        <button data-v="join">1行にまとめる</button>
+      </div>
+    </div>
+    <div class="opt">
+      <label class="check"><input type="checkbox" id="introOn"> 前置き文を付ける</label>
+      <input type="text" id="introText" aria-label="前置き文">
+    </div>
+
+    <pre id="preview" class="preview" aria-live="polite"></pre>
+
+    <div class="actions">
+      <button id="clearBtn" class="btn">クリア</button>
+      <button id="copyBtn" class="btn primary">テキストをコピー</button>
+    </div>
+  </aside>
+</main>
+
+<div class="mobile-bar">
+  <div class="info" id="mobileInfo">時間帯を選択してください</div>
+  <button id="copyBtnMobile" class="btn primary">テキストをコピー</button>
+</div>
+
+<div id="toast" class="toast" role="status"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ===== Utilities ===== */
+  const WD = ['日','月','火','水','木','金','土'];
+  const UNIT = 30;                 // 内部の最小単位（分）
+  const LS_KEY = 'akijikan-picker-v1';
+  const $ = (s) => document.querySelector(s);
+  const pad = (n) => String(n).padStart(2, '0');
+  const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parseYmd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+  const fmtTime = (min) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
+
+  /* ===== State ===== */
+  const state = {
+    start: today0(),
+    days: 7,
+    startHour: 9,
+    endHour: 22,
+    step: 60,
+    content: 'datetime',   // 'datetime' | 'date'
+    fmt: 'md-kanji',
+    sep: ' - ',
+    multi: 'lines',
+    introOn: false,
+    introText: '下記の日程でご都合はいかがでしょうか。',
+    sel: new Set()  // "YYYY-MM-DD|分" (30分単位)
+  };
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (!raw) return;
+      const o = JSON.parse(raw);
+      const keys = ['days','step','content','fmt','sep','multi','introOn','introText'];
+      // 旧バージョンの保存値では表示時間を引き継がず、新しい初期値（9〜22時）を使う
+      if (o.v === 2) keys.push('startHour', 'endHour');
+      keys.forEach(k => {
+        if (o[k] !== undefined) state[k] = o[k];
+      });
+      const t = ymd(today0());
+      state.sel = new Set((o.sel || []).filter(k => k.split('|')[0] >= t));
+    } catch (e) { /* storage unavailable */ }
+  }
+  function save() {
+    try {
+      const { start, sel, ...rest } = state;
+      localStorage.setItem(LS_KEY, JSON.stringify({ v: 2, ...rest, sel: [...sel] }));
+    } catch (e) { /* ignore */ }
+  }
+
+  /* ===== Elements ===== */
+  const grid = $('#grid');
+  const gridWrap = $('#gridWrap');
+  const preview = $('#preview');
+  let cells = [];   // cells[col][row]
+  let heads = [];
+
+  /* ===== Date format ===== */
+  const FORMATS = {
+    'md-kanji':  (d) => `${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`,
+    'md-slash':  (d) => `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})`,
+    'ymd-slash': (d) => `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}(${WD[d.getDay()]})`,
+    'ymd-kanji': (d) => `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日(${WD[d.getDay()]})`
+  };
+
+  /* ===== Render grid ===== */
+  function render() {
+    const rows = [];
+    for (let m = state.startHour * 60; m < state.endHour * 60; m += state.step) rows.push(m);
+
+    grid.style.setProperty('--cols', state.days);
+    grid.dataset.days = state.days;
+    const frag = document.createDocumentFragment();
+    const now = new Date();
+    const todayStr = ymd(today0());
+
+    const corner = document.createElement('div');
+    corner.className = 'corner';
+    frag.appendChild(corner);
+
+    cells = [];
+    heads = [];
+    const dates = [];
+    for (let c = 0; c < state.days; c++) {
+      const d = addDays(state.start, c);
+      dates.push(d);
+      const h = document.createElement('button');
+      h.type = 'button';
+      h.className = 'day-head';
+      if (d.getDay() === 0) h.classList.add('sun');
+      if (d.getDay() === 6) h.classList.add('sat');
+      if (ymd(d) === todayStr) h.classList.add('today');
+      h.dataset.c = c;
+      h.setAttribute('aria-label', `${FORMATS['md-kanji'](d)}をまとめて切替`);
+      h.innerHTML = `<span class="dh-w">${WD[d.getDay()]}</span><span class="dh-d">${d.getMonth() + 1}/${d.getDate()}</span>`;
+      frag.appendChild(h);
+      heads.push(h);
+      cells.push([]);
+    }
+
+    rows.forEach((min, r) => {
+      const t = document.createElement('div');
+      t.className = 'time';
+      if (min % 60 !== 0) t.classList.add('half');
+      t.textContent = fmtTime(min);
+      frag.appendChild(t);
+
+      for (let c = 0; c < state.days; c++) {
+        const d = dates[c];
+        const ds = ymd(d);
+        const el = document.createElement('div');
+        el.className = 'cell';
+        if (ds === todayStr) el.classList.add('today');
+        if (state.step === 30 && min % 60 === 0) el.classList.add('half-row');
+        el.dataset.c = c;
+        el.dataset.r = r;
+        el.dataset.t = fmtTime(min);
+
+        const end = new Date(d);
+        end.setMinutes(min + state.step);
+        const disabled = end <= now;
+        if (disabled) el.classList.add('disabled');
+
+        const units = [];
+        for (let u = min; u < min + state.step; u += UNIT) units.push(`${ds}|${u}`);
+
+        cells[c].push({ el, units, disabled });
+        frag.appendChild(el);
+      }
+    });
+
+    grid.replaceChildren(frag);
+    gridWrap.scrollLeft = 0;
+    requestAnimationFrame(updateScrollUI);
+    updateNav();
+    refresh();
+  }
+
+  function isFull(cell) { return cell.units.every(k => state.sel.has(k)); }
+
+  /* ===== Refresh visual state ===== */
+  function refresh() {
+    for (let c = 0; c < cells.length; c++) {
+      const col = cells[c];
+      const full = col.map(isFull);
+      let enabled = 0, enabledFull = 0;
+      col.forEach((cell, r) => {
+        const cl = cell.el.classList;
+        const some = !full[r] && cell.units.some(k => state.sel.has(k));
+        cl.toggle('sel', full[r]);
+        cl.toggle('partial', some);
+        cl.toggle('join-up', full[r] && r > 0 && full[r - 1]);
+        cl.toggle('join-down', full[r] && r < col.length - 1 && full[r + 1]);
+        if (!cell.disabled) { enabled++; if (full[r]) enabledFull++; }
+      });
+      heads[c].classList.toggle('all', enabled > 0 && enabled === enabledFull);
+    }
+    updateOutput();
+  }
+
+  function commit() { refresh(); save(); }
+
+  /* ===== Navigation ===== */
+  function updateNav() {
+    const s = state.start;
+    const e = addDays(s, state.days - 1);
+    const sameYear = s.getFullYear() === e.getFullYear();
+    $('#rangeLabel').textContent =
+      `${s.getFullYear()}年${s.getMonth() + 1}月${s.getDate()}日 〜 ` +
+      `${sameYear ? '' : e.getFullYear() + '年'}${e.getMonth() + 1}月${e.getDate()}日`;
+    $('#prevBtn').disabled = state.start <= today0();
+  }
+
+  $('#prevBtn').addEventListener('click', () => {
+    const t = today0();
+    let s = addDays(state.start, -state.days);
+    if (s < t) s = t;
+    state.start = s;
+    render();
+  });
+  $('#nextBtn').addEventListener('click', () => {
+    state.start = addDays(state.start, state.days);
+    render();
+  });
+  $('#todayBtn').addEventListener('click', () => {
+    state.start = today0();
+    render();
+  });
+
+  /* ===== Segmented controls ===== */
+  function setupSeg(el, key, parse, onChange) {
+    const sync = () => el.querySelectorAll('button').forEach(b =>
+      b.setAttribute('aria-pressed', String(parse(b.dataset.v) === state[key])));
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      state[key] = parse(b.dataset.v);
+      sync();
+      onChange();
+      save();
+    });
+    sync();
+  }
+
+  /* ===== Selection: drag (rectangle) ===== */
+  let drag = null;
+
+  function beginDrag(pos) {
+    const cell = cells[pos.c] && cells[pos.c][pos.r];
+    if (!cell || cell.disabled) return false;
+    drag = { anchor: pos, cur: pos, mode: !isFull(cell), snap: new Set(state.sel) };
+    grid.classList.add('dragging');
+    applyDrag();
+    return true;
+  }
+  function applyDrag() {
+    const { anchor, cur, mode, snap } = drag;
+    const s = new Set(snap);
+    const c0 = Math.min(anchor.c, cur.c), c1 = Math.max(anchor.c, cur.c);
+    const r0 = Math.min(anchor.r, cur.r), r1 = Math.max(anchor.r, cur.r);
+    for (let c = c0; c <= c1; c++) {
+      for (let r = r0; r <= r1; r++) {
+        const cell = cells[c][r];
+        if (cell.disabled) continue;
+        cell.units.forEach(k => mode ? s.add(k) : s.delete(k));
+      }
+    }
+    state.sel = s;
+    refresh();
+  }
+  function moveDrag(pos) {
+    if (!drag || !pos) return;
+    if (pos.c === drag.cur.c && pos.r === drag.cur.r) return;
+    drag.cur = pos;
+    applyDrag();
+  }
+  function endDrag() {
+    stopAutoScroll();
+    if (!drag) return;
+    drag = null;
+    grid.classList.remove('dragging');
+    save();
+  }
+  const posOf = (el) => ({ c: +el.dataset.c, r: +el.dataset.r });
+  function cellAt(x, y) {
+    const el = document.elementFromPoint(x, y);
+    const c = el && el.closest('.cell');
+    return c && grid.contains(c) ? posOf(c) : null;
+  }
+
+  // Mouse
+  grid.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    const el = e.target.closest('.cell');
+    if (!el) return;
+    e.preventDefault();
+    beginDrag(posOf(el));
+  });
+  grid.addEventListener('mouseover', (e) => {
+    if (!drag) return;
+    const el = e.target.closest('.cell');
+    if (el) moveDrag(posOf(el));
+  });
+  window.addEventListener('mouseup', endDrag);
+  window.addEventListener('mousemove', (e) => { if (drag) trackPointer(e.clientX, e.clientY); });
+
+  /* ===== Horizontal scroll ===== */
+  const gridShell = $('#gridShell');
+  function updateScrollUI() {
+    const max = gridWrap.scrollWidth - gridWrap.clientWidth;
+    gridShell.classList.toggle('can-left', gridWrap.scrollLeft > 2);
+    gridShell.classList.toggle('can-right', gridWrap.scrollLeft < max - 2);
+  }
+  gridWrap.addEventListener('scroll', updateScrollUI, { passive: true });
+  window.addEventListener('resize', updateScrollUI);
+  function pageScroll(dir) {
+    const timeW = grid.firstElementChild ? grid.firstElementChild.offsetWidth : 0;
+    gridWrap.scrollBy({ left: dir * (gridWrap.clientWidth - timeW) * 0.85, behavior: 'smooth' });
+  }
+  $('#scrollLeftBtn').addEventListener('click', () => pageScroll(-1));
+  $('#scrollRightBtn').addEventListener('click', () => pageScroll(1));
+
+  // ドラッグ選択中に端へ寄せると自動でスクロール
+  let ptr = null, autoRaf = 0;
+  function trackPointer(x, y) {
+    ptr = { x, y };
+    if (!autoRaf) autoRaf = requestAnimationFrame(autoScrollStep);
+  }
+  function autoScrollStep() {
+    autoRaf = 0;
+    if (!drag || !ptr) return;
+    const r = gridWrap.getBoundingClientRect();
+    const timeW = grid.firstElementChild ? grid.firstElementChild.offsetWidth : 0;
+    const zone = 48;
+    let dx = 0, dy = 0;
+    if (ptr.x > r.right - zone) dx = Math.min(1, (ptr.x - (r.right - zone)) / zone);
+    else if (ptr.x < r.left + timeW + zone) dx = -Math.min(1, (r.left + timeW + zone - ptr.x) / zone);
+    if (ptr.y > r.bottom - zone) dy = Math.min(1, (ptr.y - (r.bottom - zone)) / zone);
+    else if (ptr.y < r.top + 60) dy = -Math.min(1, (r.top + 60 - ptr.y) / zone);
+    if (dx || dy) {
+      gridWrap.scrollLeft += dx * 14;
+      gridWrap.scrollTop += dy * 10;
+      const x = Math.min(Math.max(ptr.x, r.left + timeW + 4), r.right - 4);
+      const y = Math.min(Math.max(ptr.y, r.top + 60), r.bottom - 4);
+      moveDrag(cellAt(x, y));
+      autoRaf = requestAnimationFrame(autoScrollStep);
+    }
+  }
+  function stopAutoScroll() {
+    ptr = null;
+    if (autoRaf) cancelAnimationFrame(autoRaf);
+    autoRaf = 0;
+  }
+
+  // Touch: タップ=切替 / 長押し→なぞる=範囲選択 / 通常スワイプ=スクロール
+  let touch = null;
+  const LONG_PRESS = 280;
+  grid.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) { cancelTouch(); return; }
+    const el = e.target.closest('.cell');
+    if (!el) return;
+    const tp = e.touches[0];
+    touch = { x: tp.clientX, y: tp.clientY, pos: posOf(el), moved: false, timer: null };
+    touch.timer = setTimeout(() => {
+      if (!touch || touch.moved) return;
+      touch.timer = null;
+      if (beginDrag(touch.pos) && navigator.vibrate) { try { navigator.vibrate(10); } catch (_) {} }
+    }, LONG_PRESS);
+  }, { passive: true });
+
+  grid.addEventListener('touchmove', (e) => {
+    if (!touch) return;
+    const tp = e.touches[0];
+    if (drag) {
+      e.preventDefault();
+      moveDrag(cellAt(tp.clientX, tp.clientY));
+      trackPointer(tp.clientX, tp.clientY);
+      return;
+    }
+    if (Math.hypot(tp.clientX - touch.x, tp.clientY - touch.y) > 8) {
+      touch.moved = true;
+      clearTimeout(touch.timer);
+    }
+  }, { passive: false });
+
+  grid.addEventListener('touchend', (e) => {
+    if (!touch) return;
+    clearTimeout(touch.timer);
+    if (drag) {
+      if (e.cancelable) e.preventDefault();
+      endDrag();
+    } else if (!touch.moved) {
+      if (e.cancelable) e.preventDefault();
+      if (beginDrag(touch.pos)) endDrag();
+    }
+    touch = null;
+  });
+  function cancelTouch() {
+    if (touch) clearTimeout(touch.timer);
+    touch = null;
+    endDrag();
+  }
+  grid.addEventListener('touchcancel', cancelTouch);
+  grid.addEventListener('contextmenu', (e) => { if (e.target.closest('.cell')) e.preventDefault(); });
+
+  // 日付ヘッダー：その日をまとめて切替
+  grid.addEventListener('click', (e) => {
+    const h = e.target.closest('.day-head');
+    if (!h) return;
+    const col = cells[+h.dataset.c].filter(cell => !cell.disabled);
+    if (!col.length) { toast('この日は選択できる時間がありません'); return; }
+    const allSel = col.every(isFull);
+    col.forEach(cell => cell.units.forEach(k => allSel ? state.sel.delete(k) : state.sel.add(k)));
+    commit();
+  });
+
+  /* ===== Text generation ===== */
+  function buildGroups() {
+    const byDate = new Map();
+    for (const k of state.sel) {
+      const [d, m] = k.split('|');
+      if (!byDate.has(d)) byDate.set(d, []);
+      byDate.get(d).push(+m);
+    }
+    return [...byDate.keys()].sort().map(d => {
+      const mins = byDate.get(d).sort((a, b) => a - b);
+      const ranges = [];
+      let s = mins[0], p = mins[0];
+      for (let i = 1; i < mins.length; i++) {
+        if (mins[i] === p + UNIT) { p = mins[i]; continue; }
+        ranges.push([s, p + UNIT]);
+        s = p = mins[i];
+      }
+      ranges.push([s, p + UNIT]);
+      return { date: d, ranges };
+    });
+  }
+
+  function buildText() {
+    const groups = buildGroups();
+    if (!groups.length) return { text: '', count: 0 };
+    const fmt = FORMATS[state.fmt] || FORMATS['md-kanji'];
+    const lines = [];
+    let count = 0;
+    if (state.content === 'date') {
+      groups.forEach(g => lines.push(fmt(parseYmd(g.date))));
+      let text = lines.join('\n');
+      const intro = state.introText.trim();
+      if (state.introOn && intro) text = `${intro}\n\n${text}`;
+      return { text, count: groups.length, days: groups.length };
+    }
+    groups.forEach(g => {
+      const label = fmt(parseYmd(g.date));
+      const rs = g.ranges.map(([a, b]) => `${fmtTime(a)}${state.sep}${fmtTime(b)}`);
+      count += rs.length;
+      if (state.multi === 'join') lines.push(`${label} ${rs.join('、')}`);
+      else rs.forEach(r => lines.push(`${label} ${r}`));
+    });
+    let text = lines.join('\n');
+    const intro = state.introText.trim();
+    if (state.introOn && intro) text = `${intro}\n\n${text}`;
+    return { text, count, days: groups.length };
+  }
+
+  function updateOutput() {
+    const { text, count, days } = buildText();
+    if (!text) {
+      preview.classList.add('empty');
+      preview.textContent = 'カレンダーで空いている時間を\n選択するとここに表示されます';
+      $('#mobileInfo').textContent = '時間帯を選択してください';
+    } else {
+      preview.classList.remove('empty');
+      preview.textContent = text;
+      $('#mobileInfo').innerHTML = state.content === 'date'
+        ? `<b>${days}日</b> を選択中`
+        : `<b>${days}日・${count}枠</b> を選択中`;
+    }
+    $('#countBadge').textContent = state.content === 'date' ? `${count}日` : `${count}枠`;
+    document.querySelector('.out-card').classList.toggle('date-only', state.content === 'date');
+  }
+
+  /* ===== Copy ===== */
+  async function copyText() {
+    const { text } = buildText();
+    if (!text) { toast('時間帯を選択してください'); return; }
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch (_) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch (__) { ok = false; }
+      ta.remove();
+    }
+    toast(ok ? 'コピーしました' : 'コピーできませんでした');
+  }
+  $('#copyBtn').addEventListener('click', copyText);
+  $('#copyBtnMobile').addEventListener('click', copyText);
+
+  $('#clearBtn').addEventListener('click', () => {
+    if (!state.sel.size) return;
+    if (!confirm('選択した時間をすべてクリアしますか？')) return;
+    state.sel.clear();
+    commit();
+  });
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+  }
+
+  /* ===== Settings ===== */
+  function setupHours() {
+    const sh = $('#startHour'), eh = $('#endHour');
+    for (let h = 0; h <= 23; h++) sh.add(new Option(`${pad(h)}:00`, h));
+    for (let h = 1; h <= 24; h++) eh.add(new Option(`${pad(h)}:00`, h));
+    sh.value = state.startHour;
+    eh.value = state.endHour;
+    sh.addEventListener('change', () => {
+      state.startHour = +sh.value;
+      if (state.endHour <= state.startHour) { state.endHour = Math.min(24, state.startHour + 1); eh.value = state.endHour; }
+      render(); save();
+    });
+    eh.addEventListener('change', () => {
+      state.endHour = +eh.value;
+      if (state.endHour <= state.startHour) { state.startHour = Math.max(0, state.endHour - 1); sh.value = state.startHour; }
+      render(); save();
+    });
+  }
+
+  function setupFormats() {
+    const seg = $('#fmtSeg');
+    const sample = today0();
+    Object.entries(FORMATS).forEach(([k, f]) => {
+      const b = document.createElement('button');
+      b.dataset.v = k;
+      b.textContent = f(sample);
+      seg.appendChild(b);
+    });
+    setupSeg(seg, 'fmt', v => v, updateOutput);
+  }
+
+  /* ===== Init ===== */
+  load();
+  setupHours();
+  setupFormats();
+  setupSeg($('#daysSeg'), 'days', Number, render);
+  setupSeg($('#stepSeg'), 'step', Number, render);
+  setupSeg($('#contentSeg'), 'content', v => v, updateOutput);
+  setupSeg($('#sepSeg'), 'sep', v => v, updateOutput);
+  setupSeg($('#multiSeg'), 'multi', v => v, updateOutput);
+
+  const introOn = $('#introOn'), introText = $('#introText');
+  introOn.checked = state.introOn;
+  introText.value = state.introText;
+  introText.disabled = !state.introOn;
+  introOn.addEventListener('change', () => {
+    state.introOn = introOn.checked;
+    introText.disabled = !introOn.checked;
+    updateOutput(); save();
+  });
+  introText.addEventListener('input', () => {
+    state.introText = introText.value;
+    updateOutput(); save();
+  });
+
+  render();
+
+  // 時間経過で過去になった枠を無効化
+  setInterval(() => { if (!drag && !touch) render(); }, 60 * 1000);
+})();
+</script>
+</body>
+</html>
